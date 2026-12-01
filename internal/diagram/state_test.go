@@ -131,3 +131,24 @@ func TestStateRejectsUnmatchedBrace(t *testing.T) {
 		t.Fatalf("多余 } 应返回错误，得到 %+v", g)
 	}
 }
+
+func TestStateNotesDifferentHeightsDoNotOverlap(t *testing.T) {
+	g := mustParse(t, "stateDiagram-v2\nA --> B\nnote right of A: 短备注\nnote right of A: 第一行<br/>第二行<br/>第三行<br/>第四行")
+	geo := arrange(g, fakeMetrics())
+	var notes []placed
+	for i, n := range g.Nodes {
+		if n.Shape == ShapeNote {
+			notes = append(notes, geo.nodes[i])
+		}
+	}
+	if len(notes) != 2 {
+		t.Fatalf("备注节点数错误：%d", len(notes))
+	}
+	if notes[0].h == notes[1].h {
+		t.Fatalf("测试预期两条备注高度不同：%+v", notes)
+	}
+	topBottomGap := (notes[1].y - notes[1].h/2) - (notes[0].y + notes[0].h/2)
+	if topBottomGap < 0 {
+		t.Fatalf("不同高度的同侧备注发生垂直重叠：gap=%v notes=%+v", topBottomGap, notes)
+	}
+}

@@ -663,38 +663,51 @@ func arrange(g *Graph, m metrics) geometry {
 	return geo
 }
 
-// applyStateNotes 把状态备注排在目标状态旁，并为同侧备注留出垂直间距。
+// applyStateNotes 把状态备注排在目标状态旁，并为同侧不同高度的备注按累计高度留出垂直间距。
 func applyStateNotes(g *Graph, geo *geometry, k float32) {
 	if g.Kind != "stateDiagram" && g.Kind != "stateDiagram-v2" {
 		return
 	}
 	byID := make(map[string]int, len(g.Nodes))
-	totals := make(map[string]int)
+	groups := make(map[string][]int)
+	var order []string
 	for i, node := range g.Nodes {
 		byID[node.ID] = i
 		if node.Shape == ShapeNote && node.noteTarget != "" {
-			totals[node.noteTarget+"\x00"+node.noteSide]++
+			key := node.noteTarget + "\x00" + node.noteSide
+			if _, exists := groups[key]; !exists {
+				order = append(order, key)
+			}
+			groups[key] = append(groups[key], i)
 		}
 	}
-	seen := make(map[string]int)
-	for i, node := range g.Nodes {
-		if node.Shape != ShapeNote || node.noteTarget == "" {
-			continue
-		}
-		target, ok := byID[node.noteTarget]
+	gap := 8 * k
+	for _, key := range order {
+		indices := groups[key]
+		first := g.Nodes[indices[0]]
+		target, ok := byID[first.noteTarget]
 		if !ok {
 			continue
 		}
-		key := node.noteTarget + "\x00" + node.noteSide
-		index := seen[key]
-		seen[key]++
-		p, anchor := &geo.nodes[i], geo.nodes[target]
-		if node.noteSide == "left" {
-			p.x = anchor.x - anchor.w/2 - p.w/2 - 16*k
-		} else {
-			p.x = anchor.x + anchor.w/2 + p.w/2 + 16*k
+		anchor := geo.nodes[target]
+		totalH := float32(0)
+		for idx, ni := range indices {
+			totalH += geo.nodes[ni].h
+			if idx > 0 {
+				totalH += gap
+			}
 		}
-		p.y = anchor.y + (float32(index)-float32(totals[key]-1)/2)*(p.h+8*k)
+		curY := anchor.y - totalH/2
+		for _, ni := range indices {
+			p := &geo.nodes[ni]
+			if first.noteSide == "left" {
+				p.x = anchor.x - anchor.w/2 - p.w/2 - 16*k
+			} else {
+				p.x = anchor.x + anchor.w/2 + p.w/2 + 16*k
+			}
+			p.y = curY + p.h/2
+			curY += p.h + gap
+		}
 	}
 }
 
